@@ -28,7 +28,9 @@ export default mergeConfig(
         reporter: ["text", ["html", { singleFile: true }]],
       },
       browser: {
-        traceView: true,
+        // Skipped on pull requests, where it bloats the single-file report that CI
+        // publishes. Kept for the report on GitHub Pages, and locally.
+        traceView: process.env.GITHUB_EVENT_NAME !== "pull_request",
         enabled: true,
         headless: true,
         provider: playwright(),
