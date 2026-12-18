@@ -19,15 +19,15 @@
   "devDependencies": {
     "@babel/core": "^7.29.13",
     "@preact/preset-vite": "^2.10.6",
-    "@vitest/browser-playwright": "^5.1.1",
-    "@vitest/coverage-istanbul": "5.1.1",
-    "@vitest/ui": "^5.1.1",
+    "@vitest/browser-playwright": "https://pkg.pr.new/@vitest/browser-playwright@458f6d6",
+    "@vitest/coverage-istanbul": "https://pkg.pr.new/@vitest/coverage-istanbul@458f6d6",
+    "@vitest/ui": "https://pkg.pr.new/@vitest/ui@458f6d6",
     "msw": "^3.0.7",
     "oxfmt": "^0.79.0",
     "playwright": "^1.65.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
-    "vitest": "^5.1.1",
+    "vitest": "https://pkg.pr.new/vitest@458f6d6",
     "vitest-browser-preact": "^2.0.0"
   },
   "packageManager": "pnpm@10.34.5"

@@ -46,8 +46,18 @@ jobs:
       - name: Visual regression tests
         run: pnpm test --run
 
+      # The viewer of pull request artifacts doesn't run the report's scripts as is.
+      # See scripts/pr-artifact-html.mjs.
+      - name: Prepare HTML report for pull request artifact
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: |
+          if [ -f .vitest/index.html ]; then
+            node scripts/pr-artifact-html.mjs .vitest/index.html .vitest/pr-artifact.html
+          fi
+
       # Upload the HTML report even when tests fail: that's when you need the diffs.
-      # Pull requests get a regular artifact, which the visual-diff-comment job reads.
+      # Pull requests get a regular artifact, which the visual-diff-comment and
+      # test-report jobs read.
       - name: Upload HTML report (pull request)
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@v7
@@ -95,6 +105,65 @@ jobs:
           script: |
             const { default: run } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/vrt-comment.mjs`);
             await run({ github, context, core, reportDir: "report", token: process.env.GITHUB_TOKEN });
+
+  # Publishes the single-file HTML test and coverage reports (see vitest.config.ts)
+  # to the Artifacts tab of the pull request.
+  # Separate job so that only this one, which runs no pull request code, gets a writable token.
+  test-report:
+    name: Publish reports on PR
+    needs: test
+    # Pull requests from forks get a read-only token
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      # Missing when the test job failed before running the tests
+      - name: Download HTML report
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: vitest-report
+          path: report
+
+      # https://docs.github.com/en/rest/pulls/artifacts
+      - name: Publish pull request artifacts
+        if: ${{ hashFiles('report/pr-artifact.html') != '' }}
+        # Pull request artifacts are in public preview
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # with `pipefail`, so that a failing `jq` fails the step
+        shell: bash
+        run: |
+          # A run that finishes after the run of a newer push must not replace its report
+          current_sha="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)"
+          if [ "$current_sha" != "$HEAD_SHA" ]; then
+            echo "Skipped: $HEAD_SHA is no longer the head of the pull request"
+            exit 0
+          fi
+
+          publish() {
+            jq -n --rawfile body "$2" --arg sha "$HEAD_SHA" \
+              '{ type: "embedded_html", body: $body, commit_oid: $sha }' |
+            gh api --method PUT "repos/$REPOSITORY/pulls/$PR_NUMBER/artifacts/$1" \
+              --header "X-GitHub-Api-Version: 2026-03-10" \
+              --input -
+          }
+
+          # Publish the coverage report even if the test report fails, and the other way around
+          failed=0
+          publish test-report report/pr-artifact.html || failed=1
+          # Vitest reports no coverage when tests fail
+          if [ -f report/coverage/index.html ]; then
+            publish coverage report/coverage/index.html || failed=1
+          else
+            echo "No coverage report"
+          fi
+          exit "$failed"
 
   deploy-report:
     needs: test

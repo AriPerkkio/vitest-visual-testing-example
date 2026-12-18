@@ -16,8 +16,10 @@ export interface VisualFailure {
  * CI uses it to post the images as a PR comment
  * (see .github/workflows/ci.yml and scripts/vrt-comment.mjs).
  *
- * Must run next to the `html` reporter: it reuses the images that reporter
- * copies into `<outputDir>/attachments`.
+ * Reuses the images that Vitest saves into `<outputDir>/attachments`, which the
+ * `html` reporter also uses. Must come before the `html` reporter in the
+ * `reporters` list: with `singleFile`, that reporter replaces the attachment
+ * paths with inline data.
  */
 export default class VisualFailuresReporter implements Reporter {
   private root = process.cwd();
